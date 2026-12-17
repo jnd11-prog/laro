@@ -130,11 +130,12 @@ async function stats(req:Request){
   if(!key||key.length<24||!(await sameSecret(given,key)))return json({error:'Not found.'},404);
   await ensureEvents();if(!waitlistReady){await db().prepare(WAITLIST_SQL).run();waitlistReady=true;}
   const days=Math.min(90,Math.max(1,Number(new URL(req.url).searchParams.get('days'))||30)),since=Date.now()-days*864e5;
-  const [totals,daily,retention,wait,sources]=await Promise.all([
+  const [totals,daily,retention,wait,sources,recall]=await Promise.all([
     db().prepare(STATS_QUERIES.totals).bind(since).first(),db().prepare(STATS_QUERIES.daily).bind(since).all(),
     db().prepare(STATS_QUERIES.retention).bind(Date.now()).first(),db().prepare(STATS_QUERIES.waitlist).first(),db().prepare(STATS_QUERIES.sources).all(),
+    db().prepare(STATS_QUERIES.recall).bind(since).all(),
   ]);
-  return json({days,totals,daily:daily.results,retention,waitlist:wait,sources:sources.results,generated:new Date().toISOString()});
+  return json({days,totals,daily:daily.results,retention,waitlist:wait,sources:sources.results,recall:recall.results,generated:new Date().toISOString()});
 }
 async function sameSecret(a:string,b:string){const [x,y]=await Promise.all([sha256(a),sha256(b)]);let d=0;for(let i=0;i<x.length;i++)d|=x.charCodeAt(i)^y.charCodeAt(i);return d===0;}
 let waitlistReady=false;

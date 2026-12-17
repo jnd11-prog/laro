@@ -2,12 +2,14 @@
 // Founder dashboard. Only aggregate numbers, and only with the STATS_KEY secret. The key is read from
 // the address's #key=… part, which browsers never send to the server, then kept for this tab only.
 import { useEffect, useState } from 'react';
+import { MIN_RECALL_ANSWERS } from '@/lib/analytics';
 import './stats.css';
 
 type Row = Record<string, number | string | null>;
-type Stats = { days: number; totals: Row; daily: Row[]; retention: Row; waitlist: Row; sources: Row[]; generated: string };
+type Stats = { days: number; totals: Row; daily: Row[]; retention: Row; waitlist: Row; sources: Row[]; recall: Row[]; generated: string };
 const n = (v: unknown) => Number(v) || 0;
 const pct = (a: unknown, b: unknown) => (n(b) ? `${Math.round((n(a) / n(b)) * 100)}%` : '—');
+const RECALL_ROWS: [string, string][] = [['new', 'First time seeing it'], ['same_day', 'Again within a day'], ['days', '1 to 6 days later'], ['week', '7 or more days later']];
 
 export default function StatsPage() {
   const [key, setKey] = useState('');
@@ -55,6 +57,13 @@ export default function StatsPage() {
         {data.daily.length ? <ol className="stats-bars">{data.daily.map((d) => <li key={String(d.day)} title={`${d.day}: ${d.visitors} visitors, ${d.players} players, ${d.answers} answers`}>
           <i style={{ height: `${(n(d.visitors) / peak) * 100}%` }}><em style={{ height: `${n(d.visitors) ? (n(d.players) / n(d.visitors)) * 100 : 0}%` }} /></i><span>{String(d.day).slice(5)}</span></li>)}</ol> : <p>No visits yet.</p>}
         <p className="stats-legend"><i className="all" />Visitors <i className="play" />Of those, played</p>
+      </section>
+      <section className="stats-panel"><h2>Do players remember the Tagalog?</h2>
+        <table><thead><tr><th scope="col">Last practised</th><th scope="col">Right on first try</th><th scope="col">Answers</th><th scope="col">Players</th></tr></thead><tbody>
+          {RECALL_ROWS.map(([id, label]) => { const row = data.recall.find((x) => x.bucket === id), answers = n(row?.answers);
+            return <tr key={id}><td>{label}</td><td>{answers >= MIN_RECALL_ANSWERS ? pct(row?.correct, answers) : 'Too few yet'}</td><td>{answers}</td><td>{n(row?.players)}</td></tr>; })}
+        </tbody></table>
+        <p className="stats-foot">Quizzes are multiple choice, so some right answers are guesses. Compare each row with the first one. Later rows only include players who came back, and their quizzes get harder.</p>
       </section>
       <div className="stats-split">
         <section className="stats-panel"><h2>Who’s on the waitlist</h2><table><tbody>

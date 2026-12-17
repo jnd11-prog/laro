@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {EVENT_NAMES, EVENTS_INDEX_SQL, EVENTS_SQL, STATS_QUERIES, cleanEvents} from '../lib/analytics.ts';
+import {EVENT_NAMES, EVENTS_INDEX_SQL, EVENTS_SQL, STATS_QUERIES, cleanEvents, recallGap} from '../lib/analytics.ts';
 import {WAITLIST_SQL, parseSignup} from '../lib/waitlist.ts';
 
 const NOW = Date.UTC(2026, 10, 16, 12);
@@ -221,4 +221,38 @@ test('a batch sent twice (two tabs, a retry) is stored once', async (t) => {
   store(db, vid('a'), batch);
   store(db, vid('a'), batch);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM analytics').get().n, 2);
+});
+
+// ---------- remembering phrases ----------
+
+test('recallGap gives hours since the last practice, and -1 for a new phrase', () => {
+  assert.equal(recallGap(undefined, NOW), -1);
+  assert.equal(recallGap({last: 0}, NOW), -1);
+  assert.equal(recallGap({last: NOW - 2 * DAY}, NOW), 48);
+  assert.equal(recallGap({last: NOW - 90 * 6e4}, NOW), 1.5);
+  // A device clock behind the server must not look like a new phrase.
+  assert.equal(recallGap({last: NOW + 5 * 6e4}, NOW), 0);
+});
+
+test('a quiz answer keeps all its properties, even when marked offline', () => {
+  const p = {correct: true, mode: 'meaning', level: 1, first: true, gap_h: 26.5, offline: true};
+  assert.deepEqual(cleanEvents({vid: VID, events: [ev('quiz_answer', NOW, p)]}, NOW).events[0].p, p);
+});
+
+test('recall groups first tries by time since last practice', (t) => {
+  if (!DatabaseSync) return t.skip(sqliteError);
+  const db = freshDb();
+  const answer = (gap_h, correct, first = true, at = NOW) => ev('quiz_answer', at, {correct, first, ...(gap_h === undefined ? {} : {gap_h})});
+  store(db, vid('a'), [
+    answer(-1, true), answer(-1, false), answer(0, true), answer(23.9, true), answer(24, true), answer(167.9, false), answer(168, true),
+    answer(24, true, false), // a retry after a miss
+    answer(undefined, true), // sent by a version without the gap
+    answer(200, true, true, NOW - 10 * DAY), // outside the window
+  ]);
+  store(db, vid('b'), [answer(-1, false), answer(500, false)]);
+  const rows = Object.fromEntries(db.prepare(STATS_QUERIES.recall).all(NOW - 7 * DAY).map(({bucket, ...r}) => [bucket, r]));
+  assert.deepEqual(rows, {
+    new: {answers: 3, correct: 1, players: 2}, same_day: {answers: 2, correct: 2, players: 1},
+    days: {answers: 2, correct: 1, players: 1}, week: {answers: 2, correct: 1, players: 2},
+  });
 });
