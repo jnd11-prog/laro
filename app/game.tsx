@@ -13,6 +13,7 @@ import { AGREE_EXAMPLES, PHRASE_GUIDE } from '@/lib/phrase-guide';
 import { GLASSES, Jersey, KIT_COLORS, PAROL, PixelBall, PixelHeart, PixelTrophy, Sprite, WHEEL, Wheel } from './art';
 import { GLASSES_OFF, GLASSES_ON } from '@/lib/lines';
 import { startTracking, track } from './track';
+import { recallGap } from '@/lib/analytics';
 import PenaltyShot, { Keeper, SHOT_LABEL } from './penalty-shot';
 import { ELSEWHERE, ago, reaction, storylines } from '@/lib/newsdesk';
 
@@ -237,7 +238,7 @@ export default function Game() {
             W.current = true, setAnswerBusy(true), setError(``);
             try {
                 let res = await action(`answer`, { challengeId: pending.id, answer: e3 });
-                arcade.unlock(), track(`quiz_answer`, { correct: !!res.correct, mode: pending.mode, level: pending.level || 0, first: pending.tries === 0 }), res.correct ? (arcade.correct(), setFeedbackHold(true)) : arcade.wrong(), setCountdown(6);
+                arcade.unlock(), track(`quiz_answer`, { correct: !!res.correct, mode: pending.mode, level: pending.level || 0, first: pending.tries === 0, gap_h: recallGap(state.reviews[pending.phraseId]) }), res.correct ? (arcade.correct(), setFeedbackHold(true)) : arcade.wrong(), setCountdown(6);
             }
             catch (e4) {
                 setError(e4.message);

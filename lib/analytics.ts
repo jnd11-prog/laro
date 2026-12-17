@@ -52,6 +52,15 @@ export function cleanEvents(body: unknown, now = Date.now()): { vid: string; eve
   return { vid: b.vid, events };
 }
 
+/** Hours since this player last finished a quiz on a phrase; -1 the first time they meet it. Sent with each
+ * quiz answer so the stats page can tell remembering a phrase days later from getting it right minutes later. */
+export function recallGap(review: { last: number } | undefined, now = Date.now()): number {
+  if (!review?.last) return -1;
+  return Math.round(Math.max(0, now - review.last) / 36e4) / 10;
+}
+/** Below this many answers a percentage is mostly luck, so the stats page doesn't show one. */
+export const MIN_RECALL_ANSWERS = 20;
+
 /** The numbers on the stats page, as SQL over the events and waitlist tables. */
 export const STATS_QUERIES = {
   totals: `SELECT
@@ -78,6 +87,13 @@ export const STATS_QUERIES = {
       SUM(f.t0 <= ?1 - 7*86400000) AS d7_eligible,
       SUM(f.t0 <= ?1 - 7*86400000 AND EXISTS (SELECT 1 FROM analytics e WHERE e.vid=f.vid AND e.at >= f.t0 + 7*86400000)) AS d7_returned
     FROM first f`,
+  // First-try answers only, grouped by how long ago the player last practised that phrase.
+  // 'new' is the baseline: how often people get a phrase right before the game has taught it.
+  recall: `SELECT CASE WHEN gap < 0 THEN 'new' WHEN gap < 24 THEN 'same_day' WHEN gap < 168 THEN 'days' ELSE 'week' END AS bucket,
+    COUNT(*) AS answers, SUM(correct) AS correct, COUNT(DISTINCT vid) AS players
+    FROM (SELECT vid, json_extract(props,'$.gap_h') AS gap, json_extract(props,'$.correct')=1 AS correct
+      FROM analytics WHERE name='quiz_answer' AND at >= ? AND json_extract(props,'$.first')=1 AND json_type(props,'$.gap_h') IN ('integer','real'))
+    GROUP BY bucket`,
   waitlist: `SELECT COUNT(*) AS total, SUM(role='teacher') AS teachers, SUM(learning_for='partner') AS for_partner,
     SUM(learning_for='family') AS for_family, SUM(learning_for='myself') AS for_self FROM waitlist`,
   sources: `SELECT CASE WHEN source='' THEN '(direct)' ELSE source END AS source, COUNT(*) AS signups FROM waitlist GROUP BY 1 ORDER BY 2 DESC LIMIT 10`,
