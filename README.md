@@ -2,7 +2,7 @@
 
 A full-stack Tagalog learning app built around a soccer career simulator. Made for Chris, a Korean American learner from NY/NJ, by his Filipina partner Shelomi.
 
-**Play it:** [laro-fc.jnd11.workers.dev](https://laro-fc.jnd11.workers.dev). No sign-up needed; each browser gets its own guest career.
+**Play it:** [playlaro.jnd11.workers.dev](https://playlaro.jnd11.workers.dev). No sign-up needed; each browser gets its own guest career.
 
 ![The Laro FC home screen with the career wheel on its first question](docs/career-wheel.png)
 
